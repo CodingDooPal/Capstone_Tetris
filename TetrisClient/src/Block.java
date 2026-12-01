@@ -1,5 +1,5 @@
 import java.awt.Image;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.Map;
 import javax.swing.ImageIcon;
 
@@ -86,18 +86,22 @@ enum BlockType {
 
 public class Block {
 	private BlockType type;
-	private BlockMap data;
-	private final int CELL = 30; // 한 블럭은 30px
-	int[][] shape; // 블럭의 현재 모양(회전 상태 반영)
+	private final int CELL = 30; // 한 블럭: 30px
+	
+	private int[][] shape; // 블럭의 현재 모양
 	
 	// 블럭의 XY 좌표
 	private int blockX = 120;
 	private int blockY = 30;
 	
-	public Block(BlockType type) {
-		this.type = type;
-		this.shape = type.getShape();
-		this.data = new BlockMap();
+	// 블럭 회전 보정(WallKick)할 때 사용 
+	// 제자리, 왼쪽 1칸, 오른쪽 1칸, 위쪽 1칸, 왼쪽 2칸, 오른쪽 2칸
+	private final int[][] KICKS = {
+		{0, 0}, {-1, 0}, {1, 0}, {0, -1}, {-2, 0}, {2, 0}
+	};
+	
+	public Block(final BlockType type) {
+		setBlockType(type);
 	}
 
 	// BlockType 설정 및 반환
@@ -107,110 +111,107 @@ public class Block {
 	}
 	
 	public BlockType getBlockType() {
-		return this.type;
+		return type;
 	}
 	
 	// BlockType에 따라 사용해야 할 Image 객체(BlockImage, BlockLine) 반환
 	public Image getBlockImage() {
-		return this.data.getBlockImage(this);
+		return BlockImage.getBlockImage(this);
 	}
 	
 	public Image getBlockLine() {
-		return this.data.getBlockLine(this);
+		return BlockImage.getBlockLine(this);
 	}
 	
 	// BlockShape 설정 및 반환
-	private void setBlockShape(int[][] shape) {
+	private void setBlockShape(final int[][] shape) {
 		this.shape = shape;
 	}
 	
-	public int[][] getShape() {
+	public int[][] getBlockShape() {
 		return shape;
 	}
 	
 	// 블럭의 XY 좌표 설정 및 반환
-	public void setBlockX(int num) {
-		this.blockX = num;
+	public void setBlockX(final int blockX) {
+		this.blockX = blockX;
 	}
 	
-	public void setBlockY(int num) {
-		this.blockY = num;
+	public void setBlockY(final int blockY) {
+		this.blockY = blockY;
 	}
 	
 	public int getBlockX() {
-		return this.blockX;
+		return blockX;
 	}
 	
 	public int getBlockY() {
-		return this.blockY;
+		return blockY;
 	}
 	
 	// 왼쪽으로 이동
 	public void moveLeft() {
-		if(canMove(GameBoard.getBoard(), this.shape, -1, 0)) {
-			this.setBlockX(this.blockX - CELL);
+		if(canMove(GameBoard.getBoard(), shape, -1, 0)) {
+			setBlockX(blockX - CELL);
 		}
 	}
 	
 	// 오른쪽으로 이동
 	public void moveRight() {
-		if(canMove(GameBoard.getBoard(), this.shape, 1, 0)) {
-			this.setBlockX(this.blockX + CELL);
+		if(canMove(GameBoard.getBoard(), shape, 1, 0)) {
+			setBlockX(blockX + CELL);
 		}
 	}
 
 	// 한 칸 아래로 이동
 	public void softDrop() {
-		if(canMove(GameBoard.getBoard(), this.shape, 0, 1)) {
-			this.setBlockY(this.blockY + CELL);
+		if(canMove(GameBoard.getBoard(), shape, 0, 1)) {
+			setBlockY(blockY + CELL);
 		}
 	}
 	
 	// 맨 아래로 이동
 	public void hardDrop() {
-		while(canMove(GameBoard.getBoard(), this.shape, 0, 1)) {
-			this.setBlockY(this.blockY + CELL);
+		// while 문으로 canMove 할 수 있는 데까지 아래로 계속 내린다.
+		while(canMove(GameBoard.getBoard(), shape, 0, 1)) {
+			setBlockY(blockY + CELL);
 		}
 	}
 	
+	// BlockType.O, BlockType.X는 회전 시에도 모양이 동일하기 떄문에 회전 자체를 하지 못 하도록 설정
+	
 	// 시계 방향으로 90도 회전
+	// shape[x][y] => shape[-y][x]
 	public void clockwiseRotate() {
-		if (this.type == BlockType.O || this.type == BlockType.X) {
+		if (type == BlockType.O || type == BlockType.X) {
 			return;
 		}
 		
-		int[][] result = new int[this.shape.length][2];
-		for(int i = 0; i < this.shape.length; ++i) {
-			result[i][0] = -this.shape[i][1];
-			result[i][1] = this.shape[i][0];
+		int[][] result = new int[shape.length][2];
+		for(int i = 0; i < shape.length; ++i) {
+			result[i][0] = -shape[i][1];
+			result[i][1] = shape[i][0];
 		}
 		
-		/*
-		if (canMove(GameBoard.getBoard(), result, 0, 0)) {	
-			this.setBlockShape(result);
-		}
-		*/
+		// 회전 보정
+		wallKick(result);
 	}
 	
 	// 반시계 방향으로 90도 회전
+	// shape[x][y] => shape[y][-x]
 	public void counterclockwiseRotate() {
-		if (this.type == BlockType.O || this.type == BlockType.X) {
+		if (type == BlockType.O || type == BlockType.X) {
 			return;
 		}
 		
-		int[][] result = new int[this.shape.length][2];
-		for(int i = 0; i < this.shape.length; ++i) {
-			result[i][0] = this.shape[i][1];
-			result[i][1] = -this.shape[i][0];
+		int[][] result = new int[shape.length][2];
+		for(int i = 0; i < shape.length; ++i) {
+			result[i][0] = shape[i][1];
+			result[i][1] = -shape[i][0];
 		}
 		
-		/*
-		if (canMove(GameBoard.getBoard(), result, 0, 0)) {	
-			this.setBlockShape(result);
-		}
-		*/
-		
-		rotateWithKick(result);
+		// 회전 보정
+		wallKick(result);
 	}
 	
 	/*
@@ -222,10 +223,10 @@ public class Block {
 	 * 
 	 */
 	
-	public boolean canMove(int[][] gameBoard, int[][] shape, int dx, int dy) {
+	public boolean canMove(final int[][] gameBoard, final int[][] shape, final int dx, final int dy) {
 		for(int[] cell : shape) {
-			int x = this.blockX / 30 + cell[0] + dx;
-			int y = this.blockY / 30 + cell[1] + dy;
+			int x = blockX / 30 + cell[0] + dx;
+			int y = blockY / 30 + cell[1] + dy;
 			
 			// 블럭이 좌우 밖으로 나가는지 확인
 			if(x < 0 || x > 9) {
@@ -246,129 +247,189 @@ public class Block {
 		return true;
 	}
 	
-	// 블럭을 해당 위치에 고정한다.
-	// 만약 고정 위치가 유효하지 않다면 false 반환한다.
-	public boolean lock(int[][] gameBoard) {
-		for(int[] cell : this.shape) {
-			int x = this.blockX / 30 + cell[0];
-			int y = this.blockY / 30 + cell[1];
+	// 내려갈 공간이 없는 블럭을 유효한 위치(gameBoard의 값이 0인 공간)에 고정한다.
+	// 만약 고정 위치가 유효하지 않다면 0을 반환,
+	// 고정 위치가 유효하면 해당 블럭의 칸 수를 반환한다.
+	public int lock(final int[][] gameBoard) {
+		// 모든 칸을 검사
+		for(int[] cell : shape) {
+			int x = blockX / 30 + cell[0];
+			int y = blockY / 30 + cell[1];
 			
 			// 블럭이 고정 불가능한 위치에 있으면 게임 오버로 처리한다.
 			if(x < 0 || x > 9 || y < 2 || y > 21) {
-				return false;
+				return 0;
 			}
 		}
 		
-		for(int[] cell : this.shape) {
-			int x = this.blockX / 30 + cell[0];
-			int y = this.blockY / 30 + cell[1];
+		// 블럭의 위치에 대응하는 gameBoard 위치에 값을 저장
+		for(int[] cell : shape) {
+			int x = blockX / 30 + cell[0];
+			int y = blockY / 30 + cell[1];
 			
-			// BlockShape에 따른 enum.ordinal(int 타입)로 저장한다.
+			// BlockType.shape(블럭 모양)에 따른 enum.ordinal(int 타입 정수) + 1로 저장한다.
 			// 나중에 색상을 원활하게 고르기 위함.
-			gameBoard[y][x] = this.type.ordinal() + 1;
+			gameBoard[y][x] = type.ordinal() + 1;
 		}
 		
-		return true;
+		// 블럭의 size(블럭을 구성하는 칸 수) 반환
+		return this.shape.length;
 	}
 	
-	
-	// KICKS
-	private static final int[][] KICKS = {
-		    {0, 0}, {-1, 0}, {1, 0}, {0, -1}, {-2, 0}, {2, 0}
-		};
-
-		private void rotateWithKick(int[][] rotated) {
-		    for (int[] k : KICKS) {
-		        if (canMove(GameBoard.getBoard(), rotated, k[0], k[1])) {
-		            this.setBlockShape(rotated);
-		            this.setBlockX(this.blockX + k[0] * CELL);
-		            this.setBlockY(this.blockY + k[1] * CELL);
-		            return;
-		        }
-		    }
-		}
+	// 회전 시 블럭의 위치를 보정해주는 함수
+	// Kicks 배열에 저장된 상대 좌표를 따라 회전된 블럭이 유효한 위치에 놓여질 때까지 반복
+	private void wallKick(final int[][] rotated) {
+	    for (int[] k : KICKS) {
+	    	// 블럭의 위치가 유효하면 해당 위치에 블럭을 둔다.
+	        if (canMove(GameBoard.getBoard(), rotated, k[0], k[1])) {
+	            setBlockShape(rotated);
+	            setBlockX(blockX + k[0] * CELL);
+	            setBlockY(blockY + k[1] * CELL);
+	            return;
+	        }
+	    }
+	}
 	
 }
 
-class BlockMap {
-	public final Image yellowBlock =
+// BlockType에 따른 블럭의 "이미지"와 블럭의 "라인 이미지"를 MAP으로 연결
+// BlockType을 토대로 사용해야 할 색깔의 블럭 이미지를 추출하도록 설계
+class BlockImage {
+	// 블럭 이미지와 라인 이미지를 미리 불러온다.
+	private final Image yellowBlock =
     		new ImageIcon(getClass().getResource("/images/YellowBlock.png")).getImage();
-	public final Image cyanBlock =
+	private final Image cyanBlock =
 	        new ImageIcon(getClass().getResource("/images/CyanBlock.png")).getImage();
-	public final Image redBlock =
+	private final Image redBlock =
 	        new ImageIcon(getClass().getResource("/images/RedBlock.png")).getImage();
-	public final Image greenBlock =
+	private final Image greenBlock =
 	        new ImageIcon(getClass().getResource("/images/GreenBlock.png")).getImage();
-	public final Image blueBlock =
+	private final Image blueBlock =
 	        new ImageIcon(getClass().getResource("/images/BlueBlock.png")).getImage();
-	public final Image orangeBlock =
+	private final Image orangeBlock =
 	        new ImageIcon(getClass().getResource("/images/OrangeBlock.png")).getImage();
-	public final Image pinkBlock =
+	private final Image pinkBlock =
 	        new ImageIcon(getClass().getResource("/images/PinkBlock.png")).getImage();
-	public final Image purpleBlock =
+	private final Image purpleBlock =
 	        new ImageIcon(getClass().getResource("/images/PurpleBlock.png")).getImage();
-	public final Image brownBlock =
-	        new ImageIcon(getClass().getResource("/images/brownBlock.png")).getImage();
+	private final Image brownBlock =
+	        new ImageIcon(getClass().getResource("/images/BrownBlock.png")).getImage();
 	
-	public final Image yellowLine =
+	private final Image yellowLine =
     		new ImageIcon(getClass().getResource("/images/YellowLine.png")).getImage();
-	public final Image cyanLine =
+	private final Image cyanLine =
 	        new ImageIcon(getClass().getResource("/images/CyanLine.png")).getImage();
-	public final Image redLine =
+	private final Image redLine =
 	        new ImageIcon(getClass().getResource("/images/RedLine.png")).getImage();
-	public final Image greenLine =
+	private final Image greenLine =
 	        new ImageIcon(getClass().getResource("/images/GreenLine.png")).getImage();
-	public final Image blueLine =
+	private final Image blueLine =
 	        new ImageIcon(getClass().getResource("/images/BlueLine.png")).getImage();
-	public final Image orangeLine =
+	private final Image orangeLine =
 	        new ImageIcon(getClass().getResource("/images/OrangeLine.png")).getImage();
-	public final Image pinkLine =
+	private final Image pinkLine =
 	        new ImageIcon(getClass().getResource("/images/PinkLine.png")).getImage();
-	public final Image purpleLine =
+	private final Image purpleLine =
 	        new ImageIcon(getClass().getResource("/images/PurpleLine.png")).getImage();
-	public final Image brownLine =
-	        new ImageIcon(getClass().getResource("/images/brownLine.png")).getImage();
-
-	final private Map<BlockType, Image> TypeImageMap = new HashMap<BlockType, Image>();
-	final private Map<BlockType, Image> TypeLineMap = new HashMap<BlockType, Image>();
+	private final Image brownLine =
+	        new ImageIcon(getClass().getResource("/images/BrownLine.png")).getImage();
 	
-	public BlockMap() {
+	// GameBoard의 외곽 라인과 게임 오버 라인에 대한 이미지
+    private final Image outLine = new ImageIcon(getClass().getResource("/images/OutLine.png")).getImage();
+    private final Image gameOverLine = new ImageIcon(getClass().getResource("/images/GameOverLine.png")).getImage();
+	
+	// <BlockType, 블럭 이미지>, <BlockType, 블럭 라인 이미지>를 연결한 두 개의 Map 생성
+	private static Map<BlockType, Image> TypeImageMap = new EnumMap<BlockType, Image>(BlockType.class);
+	private static Map<BlockType, Image> TypeLineMap = new EnumMap<BlockType, Image>(BlockType.class);
+	
+	public BlockImage() {
 		initTypeImageMap();
 		initTypeLineMap();
 	}
 	
-	// BlockType에 맞는 BlockImage(or BlockLine).png를 반환한다.
-	public Image getBlockImage(Block block) {
+	// TypeImageMap 반환 함수
+	public static Map<BlockType, Image> getTypeImageMap() {
+		return TypeImageMap;
+	}
+	
+	// BlockType에 맞는 BlockImage(or BlockLine).png를 반환하는 함수
+	public static Image getBlockImage(final Block block) {
 		return TypeImageMap.get(block.getBlockType());
 	}
 	
-	public Image getBlockLine(Block block) {
+	public static Image getBlockLine(final Block block) {
 		return TypeLineMap.get(block.getBlockType());
 	}
 	
-	// Map 초기화
+	// 블럭 이미지 반환 함수
+	public Image getCyanBlockImage() {
+		return cyanBlock;
+	}
+	
+	public Image getYellowBlockImage() {
+		return yellowBlock;
+	}
+	
+	public Image getRedBlockImage() {
+		return redBlock;
+	}
+	
+	public Image getGreenBlockImage() {
+		return greenBlock;
+	}
+	
+	public Image getBlueBlockImage() {
+		return blueBlock;
+	}
+	
+	public Image getOrangeBlockImage() {
+		return orangeBlock;
+	}
+	
+	public Image getPurpleBlockImage() {
+		return purpleBlock;
+	}
+	
+	public Image getPinkBlockImage() {
+		return pinkBlock;
+	}
+	
+	public Image getBrownBlockImage() {
+		return brownBlock;
+	}
+	
+	// 외곽 라인과 게임 오버 라인 이미지 반환
+	public Image getOutLine() {
+		return outLine;
+	}
+	
+	public Image getGameOverLine() {
+		return gameOverLine;
+	}
+	
+	// 두 Map에 BlockType에 따른 알맞은 이미지 연결
 	private void initTypeImageMap() {
-    	this.TypeImageMap.put(BlockType.I, cyanBlock);
-    	this.TypeImageMap.put(BlockType.O, yellowBlock);
-    	this.TypeImageMap.put(BlockType.Z, redBlock);
-    	this.TypeImageMap.put(BlockType.S, greenBlock);
-    	this.TypeImageMap.put(BlockType.J, blueBlock);
-    	this.TypeImageMap.put(BlockType.L, orangeBlock);
-    	this.TypeImageMap.put(BlockType.T, purpleBlock);
-    	this.TypeImageMap.put(BlockType.X, pinkBlock);
-    	this.TypeImageMap.put(BlockType.A_T, brownBlock);
+    	TypeImageMap.put(BlockType.I, cyanBlock);
+    	TypeImageMap.put(BlockType.O, yellowBlock);
+    	TypeImageMap.put(BlockType.Z, redBlock);
+    	TypeImageMap.put(BlockType.S, greenBlock);
+    	TypeImageMap.put(BlockType.J, blueBlock);
+    	TypeImageMap.put(BlockType.L, orangeBlock);
+    	TypeImageMap.put(BlockType.T, purpleBlock);
+    	TypeImageMap.put(BlockType.X, pinkBlock);
+    	TypeImageMap.put(BlockType.A_T, brownBlock);
     }
 	
 	private void initTypeLineMap() {
-		this.TypeLineMap.put(BlockType.I, cyanLine);
-    	this.TypeLineMap.put(BlockType.O, yellowLine);
-    	this.TypeLineMap.put(BlockType.Z, redLine);
-    	this.TypeLineMap.put(BlockType.S, greenLine);
-    	this.TypeLineMap.put(BlockType.J, blueLine);
-    	this.TypeLineMap.put(BlockType.L, orangeLine);
-    	this.TypeLineMap.put(BlockType.T, purpleLine);
-    	this.TypeLineMap.put(BlockType.X, pinkLine);
-    	this.TypeLineMap.put(BlockType.A_T, brownLine);
+		TypeLineMap.put(BlockType.I, cyanLine);
+    	TypeLineMap.put(BlockType.O, yellowLine);
+    	TypeLineMap.put(BlockType.Z, redLine);
+    	TypeLineMap.put(BlockType.S, greenLine);
+    	TypeLineMap.put(BlockType.J, blueLine);
+    	TypeLineMap.put(BlockType.L, orangeLine);
+    	TypeLineMap.put(BlockType.T, purpleLine);
+    	TypeLineMap.put(BlockType.X, pinkLine);
+    	TypeLineMap.put(BlockType.A_T, brownLine);
 	}
 }
 

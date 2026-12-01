@@ -1,18 +1,21 @@
+// 게임 보드 정의
 public class GameBoard {
 	private static int[][] gameBoard = new int[22][10];
 	
 	/*
-	 * x: 0~9, y:0~19 사용해서 총 가로(10)x세로(20)
+	 * x: 0~9, y:0~19 사용해서 총 가로(10)x세로(20 + 추가공간 2(내려오는 블럭을 확인하기 위한 여분의 공간))
 	 *
 	 * 값에 따른 블럭 유무
 	 * 0: 빈 공간
-	 * 1: 다른 블럭이 있는 공간
+	 * 1~9: 블럭이 있는 공간(BlockType에 따라 저장) => BlockType에 따른 블럭의 색을 구현하기 위함 
 	 * 
 	 */
 	
-	private GameBoard() {}
+	public GameBoard() {
+		
+	}
 	
-	public static void setBoard(int[][] board) {
+	public static void setBoard(final int[][] board) {
 		gameBoard = board;
 	}
 	
@@ -20,7 +23,7 @@ public class GameBoard {
 		return gameBoard;
 	}
 	
-	// 보드 초기화
+	// 게임 보드 초기화
 	public static void initBoard() {
 		for(int x = 0; x < 10; ++x) {
 			for(int y = 0; y < 22; ++y) {
@@ -40,30 +43,31 @@ public class GameBoard {
 					break;
 				}
 				
-				// 라인 완성
+				// 라인이 완성된 경우
 				if(x == 9 && gameBoard[y][x] != 0) {
-					for(int m = y; m > 0; --m) {
+					// 완성된 줄에서부터 위로 한 칸씩 올라가며 블럭을 아래로 당긴다.
+					for(int m = y; m > 2; --m) {
 						for(int n = 0; n < 10; ++n) {
-							// 위의 라인을 한 칸 아래로 당긴다.
 							gameBoard[m][n] = gameBoard[m - 1][n];
 						}
 					}
 					
 					// 맨 윗줄 비우기
-					if(y == 1) {
-						for(int n = 0; n < 10; ++n) {
-							gameBoard[y][n] = 0;
-						}
+					for(int n = 0; n < 10; ++n) {
+						gameBoard[2][n] = 0;
 					}
+
 					
 					// 점수 250 증가
-					gamePanel.score += 250;
-					System.out.println("Score: " + gamePanel.score);
-					--y; // 줄 다시 검사
+					int currentScore = gamePanel.getScore();
+					gamePanel.setScore(currentScore + 250);
+					
+					// 현재 점수를 콘솔에 띄우는 테스트 코드
+					// System.out.println("Score: " + gamePanel.getScore());
+					
+					--y; // 라인을 당긴 후 해당 줄 다시 검사
 				}
 			}
 		}
 	}
-	
-	
 }

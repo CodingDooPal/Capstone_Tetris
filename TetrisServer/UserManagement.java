@@ -2,12 +2,15 @@ import java.sql.*;
 
 public class UserManagement {
 
+    // 유저 로그인
     public String[] userLogin(String[] receiveData) {
         // receiveData[]
-        // [0]: TCPCommand(LOGIN), [1]: id, [2]: pw
+        // [0]: TCPCommand.LOGIN.name(), [1]: id, [2]: pw
 
         // sendData[]
-        // [0]: TCPCommand(LOGIN), [1]: Result Message, [2]: user_number
+        // [0]: TCPCommand.LOGIN.name(), [1]: TCPCommand.SUCCESS.name(), [2]: user_number
+
+        // 로그인에 실패하면 [1]에 실패 메시지 저장
 
         String[] sendData = new String[3];
         sendData[0] = TCPCommand.LOGIN.name();
@@ -34,6 +37,7 @@ public class UserManagement {
                 sendData[1] = "존재하지 않는 ID입니다.";
             }
         } catch(SQLException e) {
+            // DB 접속 실패 예외 처리
             System.out.println("DB 접속 실패");
             sendData[1] = "DB 접속에 실패했습니다.";
             return sendData;
@@ -42,24 +46,31 @@ public class UserManagement {
         return sendData;
     }
 
+    // 유저 회원가입
     public String[] userSignup(String[] receiveData) {
         // receiveData[]
-        // [0]: TCPCommand(SIGN_UP), [1]: id, [2]: pw, [3]: repw, [4]: nickname
+        // [0]: TCPCommand.SIGN_UP.name(), [1]: id, [2]: pw, [3]: repw, [4]: nickname
 
-        /* sendData[]
+        // sendData[]
+        // [0]: TCPCommand.SIGN_UP.name(), [1]: TCPCommand.SUCCESS.name()
+        // [2]: NULL
+
+        /* 
+        * 회원가입 실패 시 반환되는 패킷의 형태
         * 
-        * 입력 조건을 충족하지 못 한 경우
-        * [0]: TCPCommand(SIGN_UP), [1]: Result Message
-        * [2]~ 충족하지 못 한 조건 반환
+        * 회원 가입 조건을 충족하지 못 한 경우
+        * [0]: TCPCommand(SIGN_UP), [1]: "회원가입 에러 목록"
+        * [2]~ 충족하지 못 한 조건들 반환
         *  
-        * 각 필드의 입력 조건을 만족하고 중복 여부를 확인하는 경우
-        * [0]: TCPCommand(SIGN_UP), [1]: Result Message
-        * [2]~ 충족하지 못 한 조건 반환
+        * 각 필드의 입력 조건을 충족했지만 중복 여부를 충족하지 못 한 경우
+        * [0]: TCPCommand(SIGN_UP), [1]: "중복 에러 목록"
+        * [2]~ 충족하지 못 한 조건들 반환
+        * 
         */
 
         String[] sendData = new String[10];
         sendData[0] = TCPCommand.SIGN_UP.name();
-        int idx = 2;
+        int idx = 2; // sendData에 저장될 인덱스 위치를 지정
 
         // ID에 내용을 작성했는지 확인
         if(receiveData[1].equals("")) {
@@ -97,6 +108,7 @@ public class UserManagement {
             sendData[idx++] = "닉네임은 2~8자 입니다.";
         }
 
+        // 회원가입 조건을 충족했다면
         if(sendData[2] == null) {
             try (Connection con = DBConnector.getConnection(); 
             Statement stmt = con.createStatement()) {
@@ -113,6 +125,7 @@ public class UserManagement {
                 int nicknameCount = rsNickname.getInt(1);
 
                 // id, nickname이 이미 존재한다면 sendData에 오류 메시지 저장
+                // Count 값이 0이 아니라면 이미 존재한다는 뜻
                 if(idCount > 0) {
                     sendData[idx++] = "이미 존재하는 ID 입니다.";
                 }
@@ -132,28 +145,32 @@ public class UserManagement {
                     sendData[1] = TCPCommand.SUCCESS.name();
                 }
                 else {
+                    // 중복되는 값이 있다면 sendData[1]에 해당 에러 메시지 저장
                     sendData[1] = "중복 에러 목록";
                 }
 
             } catch(SQLException e) {
+                // DB 접속 실패 예외 처리
                 System.out.println("DB 접속 실패");
                 sendData[1] = "DB 접속에 실패했습니다.";
                 return sendData;
             }
         }
         else {
+            // 회원가입 조건을 충족하지 못 하면 sendData[1]에 해당 에러 메시지 저장
             sendData[1] = "회원가입 에러 목록";
         }
 
         return sendData;
     }
 
+    // 최고기록 갱신 
     public String[] updateScore(String[] receiveData) {
         // receiveData[]
-        // [0]: TCPCommand(UPDATE_SCORE), [1]: Score, [2]: User_Number
+        // [0]: TCPCommand.UPDATE_SCORE.name(), [1]: Score, [2]: User_Number
 
         // sendData[]
-        // [0]: TCPCommand(UPDATE_SCORE), [1]: Result Message
+        // [0]: TCPCommand.UPDATE_SCORE.name(), [1]: Result Message
 
         String[] sendData = new String[2];
         sendData[0] = TCPCommand.UPDATE_SCORE.name();
@@ -177,9 +194,11 @@ public class UserManagement {
                 sendData[1] = TCPCommand.SUCCESS.name();
             }
             else {
+                // 사용자 정보가 없으면 sendData[1]에 해당 에러 메시지 저장
                 sendData[1] = "사용자 정보를 찾을 수 없습니다.";
             }
         } catch(SQLException e) {
+            // DB 접속 실패 예외 처리
             System.out.println("DB 접속 실패");
             sendData[1] = "DB 접속에 실패했습니다.";
             return sendData;
@@ -188,12 +207,13 @@ public class UserManagement {
         return sendData;
     }
 
-    String[] getUserInfo(String[] receiveData) {
+    // 사용자 정보(id, nickname, best_score) 얻기
+    public String[] getUserInfo(String[] receiveData) {
         // receiveData[]
-        // [0]: TCPCommand(UPDATE_SCORE), [1]: User_Number
+        // [0]: TCPCommand.GET_USER_INFO.name(), [1]: User_Number
 
         // sendData[]
-        // [0]: TCPCommand(GET_USER_INFO), [1]: Result Message
+        // [0]: TCPCommand.GET_USER_INFO.name(), [1]: Result Message
         // [2]: id, [3]: nickname, [4]: best_score 
         String[] sendData = new String[5];
         sendData[0] = TCPCommand.GET_USER_INFO.name();
@@ -205,7 +225,7 @@ public class UserManagement {
             "';";
             ResultSet rs = stmt.executeQuery(query);
 
-            // 데이터가 있으면 sendData에 저장
+            // 데이터가 있으면 sendData에 차례대로 저장
             if(rs.next()) {
                 sendData[1] = TCPCommand.SUCCESS.name();
                 sendData[2] = rs.getString("id");
@@ -213,9 +233,11 @@ public class UserManagement {
                 sendData[4] = String.valueOf(rs.getInt("best_score"));
             }
             else {
+                // 데이터가 없으면 sendData[1]에 해당 에러 메시지 저장
                 sendData[1] = "사용자 정보를 찾을 수 없습니다.";
             }
         } catch(SQLException e) {
+            // DB 접속 실패 예외 처리
             System.out.println("DB 접속 실패");
             sendData[1] = "DB 접속에 실패했습니다.";
             return sendData;
@@ -224,9 +246,9 @@ public class UserManagement {
         return sendData;
     }
 
-    String[] getRankingTable() {
+    public String[] getRankingTable() {
         // sendData[]
-        // [0]: TCPCommand(GET_RANKING_TABLE), [1]: Result Message, [2]: Data Count
+        // [0]: TCPCommand.GET_RANKING_TABLE.name(), [1]: Result Message, [2]: Data Count(저장된 데이터의 수)
         // [3]~[12]: 순위에 따른 User Nickname 저장
         // [13]~[22]: 내림차순으로 User Score 저장
         String[] sendData = new String[23];
@@ -235,11 +257,11 @@ public class UserManagement {
         try (Connection con = DBConnector.getConnection();
         Statement stmt = con.createStatement()) {
             // best_score를 내림차순으로 최대 10개 뽑아서 사용
-            // 동점일 경우 nickname을 오름차순으로 정렬 => nickname이 UNIQUE라서 괜찮다.
+            // 동점일 경우 nickname을 오름차순으로 정렬 => nickname이 UNIQUE라서 중복 걱정 x
             String query = "SELECT nickname, best_score FROM user_info ORDER BY best_score DESC, nickname ASC LIMIT 10";
             ResultSet rs = stmt.executeQuery(query);
 
-            // 찾은 데이터를 sendData에 저장
+            // 찾은 데이터를 sendData에 차례대로 저장
             int count = 0;
             while(rs.next()) {
                 sendData[3 + count] = rs.getString("nickname");
@@ -249,6 +271,7 @@ public class UserManagement {
             sendData[1] = TCPCommand.SUCCESS.name();
             sendData[2] = String.valueOf(count);
         } catch(SQLException e) {
+            // DB 접속 실패 예외 처리
             System.out.println("DB 접속 실패");
             sendData[1] = "DB 접속에 실패했습니다.";
             return sendData;

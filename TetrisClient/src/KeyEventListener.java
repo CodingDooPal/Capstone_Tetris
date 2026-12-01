@@ -14,7 +14,7 @@ import javax.swing.*;
  * 
  */
 
-
+// 키 입력에 따른 이벤트 발생
 public class KeyEventListener implements KeyListener {
 	private Block fallingBlock;
 	private JPanel GamePanel;

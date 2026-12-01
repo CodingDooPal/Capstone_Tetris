@@ -1,3 +1,4 @@
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.ObjectInputStream;
@@ -26,7 +27,7 @@ public class TCPTx {
 	}
 	
 	// 데이터 송수신 호출 함수
-	public String[] request(String[] sendData) {
+	public String[] request(final String[] sendData) {
 		sendMessage(sendData);
     	receiveData = receiveMessage();
     	
@@ -34,7 +35,7 @@ public class TCPTx {
 	}
 	
 	// 데이터 송신
-	private void sendMessage(String[] sendData) {
+	private void sendMessage(final String[] sendData) {
 		try {
 			os = socket.getOutputStream();
 			oos = new ObjectOutputStream(os);
@@ -57,5 +58,14 @@ public class TCPTx {
 		}
 		
 		return receiveData;
+	}
+	
+	// 소켓 종료
+	public void socketClose() {
+		try {
+			socket.close();
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
 	}
 }
